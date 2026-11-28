@@ -33,6 +33,8 @@ local DEFAULTS = {
         hourMinSpreadPct   = 15,    -- min % spread between cheapest and priciest hour
         useAuctionator     = true,  -- fall back to Auctionator prices when we have no data
         minimap            = true,  -- show the minimap button
+        ledgerAllRealms    = false, -- ledger: include other realms/factions
+        ledgerChat         = false, -- ledger: chat message for every transaction (tracked items always print)
         useTSM             = true,  -- read TradeSkillMaster prices/sales data when installed
         showPct            = true,  -- show "% of market" on auction house listing rows
         pctOffset          = -4,    -- horizontal position of that label (more negative = further left)
@@ -190,11 +192,13 @@ local function help()
     print("  /ahh ignore <item>  - never show buy popups for an item")
     print("  /ahh set <key> <v>  - change a setting (see /ahh settings)")
     print("  /ahh minimap        - show/hide the minimap button")
+    print("  /ahh track <item>   - add item to the ledger (untrack <item> to remove)")
+    print("  /ahh ledger buy|sell <qty> <gold> <item> - add a manual ledger entry (e.g. trade chat)")
     print("  /ahh settings       - list settings")
     print("  /ahh reset realm    - wipe price history for this realm/faction")
 end
 
-local function resolveItem(arg)
+function ns.ResolveItem(arg)
     if not arg or arg == "" then return nil end
     local id = ns.ItemIDFromLink(arg) or tonumber(arg)
     if id then return id end
@@ -219,7 +223,7 @@ SlashCmdList.AHELPER = function(msg)
     elseif cmd == "snipe" then
         ns.Scanner.ToggleSniper()
     elseif cmd == "watch" or cmd == "unwatch" or cmd == "ignore" then
-        local id = resolveItem(rest)
+        local id = ns.ResolveItem(rest)
         if not id then ns.Print("unknown item:", rest) return end
         if cmd == "watch" then
             AHelperDB.watch[id] = AHelperDB.watch[id] or {}
@@ -230,6 +234,19 @@ SlashCmdList.AHELPER = function(msg)
         else
             AHelperDB.ignore[id] = not AHelperDB.ignore[id] or nil
             ns.Print(AHelperDB.ignore[id] and "ignoring" or "no longer ignoring", (ns.ItemInfo(id)) or id)
+        end
+    elseif cmd == "track" or cmd == "untrack" then
+        local id = ns.ResolveItem(rest)
+        if not id then ns.Print("unknown item:", rest) return end
+        ns.Ledger.Track(id, cmd == "track")
+        ns.Print(cmd == "track" and "tracking" or "stopped tracking", (ns.ItemInfo(id)) or id)
+        if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+    elseif cmd == "ledger" then
+        local kind, qty, gold, item = rest:match("^(%a+)%s+(%d+)%s+([%d%.]+)%s+(.+)$")
+        if (kind == "buy" or kind == "sell") and ns.Ledger.Manual(kind, tonumber(qty), tonumber(gold), item) then
+            ns.Print("ledger entry added")
+        else
+            ns.Print("usage: /ahh ledger buy|sell <qty> <total gold> <item>")
         end
     elseif cmd == "minimap" then
         ns.settings.minimap = not ns.settings.minimap

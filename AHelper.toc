@@ -15,6 +15,7 @@ Scanner.lua
 ScannerModern.lua
 TSM.lua
 Analysis.lua
+Ledger.lua
 BuyPopup.lua
 Sell.lua
 Tooltip.lua

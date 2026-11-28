@@ -27,6 +27,7 @@ git push origin v0.2.0
 
 | Feature | What it does |
 |---|---|
+| **Ledger** | Track items (*Track item* box, `/ahh track <item>`, right-click on the Ledger tab, or alt-click a row in any tab) and see per item: units bought, average buy price, total spent, units sold, average sell price, income after the AH cut, realized profit, margin and how many you have. Totals for spent / income / profit / AH fees / value of what you're holding are shown on top. Click an item to see its full **History**. |
 | **Buy popup** | Pops up when any listing you see (full scan, sniper, or normal browsing) is **cheaper than its vendor sell price**, far below market value, or under a watchlist max price. Click **Buy** to buy it out. Shows profit, seller, and queues multiple hits by profit. |
 | **Full scan** | Uses the server's GetAll scan (allowed once every 15 min) to record the whole AH: market value, lowest price, quantity, and an estimate of how many items sold. |
 | **Sniper** | Repeatedly searches your watchlist + all farmable items and pops up deals the moment they're listed. |
@@ -74,6 +75,14 @@ python tools/fetch_prices.py --realms realm-one,realm-two --factions alliance,ho
 
 The default namespace is `dynamic-classic1x-<region>` (Classic Era). If your realms don't appear, try `--namespace dynamic-classic-us` or check Blizzard's API docs. Blizzard may not expose every realm type.
 
+## How the ledger records things
+
+- **Auction buys and sales** are read from the auction house invoice when you take the item or gold out of the *Auction won* / *Auction successful* mail. Opening mail with Postal, TSM or "Open all" works too. Mail you haven't looted isn't counted yet.
+- **Vendor sales** are recorded when you right-click an item to sell it at a merchant.
+- **Anything else** (trade chat, COD): `/ahh ledger buy 20 15.5 Runecloth` (quantity, total gold, item).
+- Every transaction is recorded for every item, so tracking an item later still shows its earlier history. Tick *show all items* to see everything.
+- **Profit** = income minus what the sold units cost you at your average buy price. Items you never bought (farmed) count as all profit.
+
 ## Commands
 
 ```
@@ -84,6 +93,8 @@ The default namespace is `dynamic-classic1x-<region>` (Classic Era). If your rea
 /ahh unwatch <item>
 /ahh ignore <item>   toggle ignore for popups
 /ahh minimap         show/hide the minimap button
+/ahh track <item>    add an item to the ledger (/ahh untrack <item> to remove)
+/ahh ledger buy|sell <qty> <total gold> <item>   manual ledger entry
 /ahh settings        list settings
 /ahh set <key> <v>   change a setting (prices are in copper: 1g = 10000)
 /ahh reset realm     wipe this realm's history

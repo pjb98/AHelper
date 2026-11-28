@@ -4,6 +4,7 @@ local UI = {}
 ns.UI = UI
 
 local ROWS, ROW_H = 18, 18
+local ledgerPanel
 local frame, list, header, tabs, statusText, scanBtn, snipeBtn, hourChart, settingsPanel, watchPanel, infoText
 local currentTab = 1
 local data, offset = {}, 0
@@ -24,7 +25,7 @@ function fmt.trend(v)
     return string.format("%s%+d%%|r", c, math.floor(v + 0.5))
 end
 function fmt.kind(v)
-    local c = { vendor = "|cff40ff40", market = "|cffffcc00", dip = "|cff66ccff", ["cross-realm"] = "|cffff80ff", region = "|cffff9933" }
+    local c = { buy = "|cffff8080", sell = "|cff40ff40", vendor = "|cff40ff40", market = "|cffffcc00", dip = "|cff66ccff", ["cross-realm"] = "|cffff80ff", region = "|cffff9933" }
     return (c[v] or "") .. (v or "") .. "|r"
 end
 function fmt.z(v)
@@ -37,6 +38,51 @@ end
 -- Tab definitions
 ---------------------------------------------------------------------------
 local TABS = {
+    {
+        name = "Ledger",
+        info = function()
+            local t = ns.Ledger.Totals(not UI.ledgerAll)
+            return string.format("%s  Spent %s   Income %s   Profit %s   AH fees %s   Holding %s",
+                UI.ledgerAll and "All items:" or "Tracked:", ns.Money(t.spent, true), ns.Money(t.income, true),
+                ns.Money(t.profit, true), ns.Money(t.fees, true), ns.Money(t.holdValue, true))
+        end,
+        rows = function() return ns.Ledger.Rows(UI.ledgerAll) end,
+        sort = "profit",
+        bottomHeight = 34,
+        cols = {
+            { key = "name", label = "Item", w = 150, f = "text", align = "LEFT" },
+            { key = "boughtQty", label = "Bought", w = 50, f = "num" },
+            { key = "avgBuy", label = "Avg buy", w = 75, f = "money" },
+            { key = "spent", label = "Spent", w = 75, f = "money" },
+            { key = "soldAll", label = "Sold", w = 45, f = "num" },
+            { key = "avgSell", label = "Avg sell", w = 75, f = "money" },
+            { key = "income", label = "Income", w = 75, f = "money" },
+            { key = "profit", label = "Profit", w = 80, f = "money" },
+            { key = "margin", label = "Margin", w = 50, f = "pct" },
+            { key = "have", label = "Have", w = 45, f = "num" },
+        },
+    },
+    {
+        name = "History",
+        info = function()
+            if UI.historyFilter then
+                return "Showing one item (click an item on the Ledger tab to switch, 'All items' to clear). Sells are after the 5% AH cut."
+            end
+            return "Every recorded buy and sale, newest first. Sells are after the 5% AH cut. Recorded when you loot AH mail."
+        end,
+        rows = function() return ns.Ledger.History(UI.historyFilter) end,
+        sort = "t",
+        cols = {
+            { key = "when", label = "When", w = 80, f = "text", align = "LEFT", sortKey = "t" },
+            { key = "name", label = "Item", w = 170, f = "text", align = "LEFT" },
+            { key = "kind", label = "Type", w = 55, f = "kind" },
+            { key = "qty", label = "Qty", w = 45, f = "num" },
+            { key = "each", label = "Each", w = 85, f = "money" },
+            { key = "total", label = "Total", w = 90, f = "money" },
+            { key = "fee", label = "AH fee", w = 75, f = "money" },
+            { key = "other", label = "With", w = 110, f = "text", align = "LEFT" },
+        },
+    },
     {
         name = "Deals",
         info = "Listings from your last full scan below vendor price or far below market. 'Queue all' loads them into the buy popup; press your Buy key for each.",
@@ -201,9 +247,10 @@ local function layoutColumns()
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT", header, "TOPLEFT", x, 0)
         h:SetWidth(col.w)
-        h.text:SetText(col.label .. (sortKey == col.key and (sortAsc and " ^" or " v") or ""))
+        local sk = col.sortKey or col.key
+        h.text:SetText(col.label .. (sortKey == sk and (sortAsc and " ^" or " v") or ""))
         h.text:SetJustifyH(col.align or "RIGHT")
-        h.key = col.key
+        h.key = sk
         h:Show()
         for _, row in ipairs(list.rows) do
             local fs = row.cells[c]
@@ -244,7 +291,12 @@ end
 function UI.Refresh()
     if not frame or not frame:IsShown() then return end
     local tab = TABS[currentTab]
-    infoText:SetText(tab.info or "")
+    local info = tab.info
+    if type(info) == "function" then info = info() end
+    infoText:SetText(info or "")
+    ledgerPanel:SetShown(tab.name == "Ledger" or tab.name == "History")
+    ledgerPanel.track:SetShown(tab.name == "Ledger")
+    ledgerPanel.allBtn:SetShown(tab.name == "History")
     hourChart:SetShown(tab.topHeight ~= nil)
     watchPanel:SetShown(tab.name == "Watchlist")
     UI.farmToggle:SetShown(tab.name == "Farming")
@@ -317,6 +369,23 @@ end
 local function rowClick(self, button)
     local r = self.data
     if not r then return end
+    local tabName = TABS[currentTab].name
+    if tabName == "Ledger" and button == "RightButton" then
+        if r.id then
+            ns.Ledger.Track(r.id, not ns.Ledger.IsTracked(r.id))
+            ns.Print(ns.Ledger.IsTracked(r.id) and "tracking" or "stopped tracking", r.name)
+            UI.Refresh()
+        end
+        return
+    elseif tabName == "Ledger" and not IsShiftKeyDown() then
+        UI.historyFilter = r.key or r.id
+        selectTab(2)
+        return
+    elseif IsAltKeyDown() and r.id then
+        ns.Ledger.Track(r.id, not ns.Ledger.IsTracked(r.id))
+        ns.Print(ns.Ledger.IsTracked(r.id) and "tracking in ledger:" or "removed from ledger:", r.name)
+        return
+    end
     if button == "RightButton" then
         if AHelperDB.watch[r.id] then
             AHelperDB.watch[r.id] = nil
@@ -475,6 +544,60 @@ local function buildWatchPanel()
 end
 
 ---------------------------------------------------------------------------
+-- Ledger panel (add tracked item / show all)
+---------------------------------------------------------------------------
+local function buildLedgerPanel()
+    ledgerPanel = CreateFrame("Frame", nil, frame)
+    ledgerPanel:SetPoint("BOTTOMLEFT", 16, 34)
+    ledgerPanel:SetPoint("BOTTOMRIGHT", -16, 34)
+    ledgerPanel:SetHeight(28)
+
+    local track = CreateFrame("Frame", nil, ledgerPanel)
+    track:SetAllPoints()
+    ledgerPanel.track = track
+    local l1 = track:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    l1:SetPoint("LEFT", 0, 0)
+    l1:SetText("Track item:")
+    local box = CreateFrame("EditBox", nil, track, "InputBoxTemplate")
+    box:SetSize(220, 20)
+    box:SetPoint("LEFT", l1, "RIGHT", 10, 0)
+    box:SetAutoFocus(false)
+    local add = CreateFrame("Button", nil, track, "UIPanelButtonTemplate")
+    add:SetSize(70, 22)
+    add:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    add:SetText("Track")
+    local function doAdd()
+        local id = ns.ResolveItem(box:GetText())
+        if not id then ns.Print("unknown item (shift-click an item link into the box)") return end
+        ns.Ledger.Track(id, true)
+        ns.Print("tracking", ns.ItemInfo(id) or id)
+        box:SetText("")
+        box:ClearFocus()
+        UI.Refresh()
+    end
+    add:SetScript("OnClick", doAdd)
+    box:SetScript("OnEnterPressed", doAdd)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    hooksecurefunc("ChatEdit_InsertLink", function(link)
+        if box:HasFocus() and link then box:SetText(link) end
+    end)
+    local all = CreateFrame("CheckButton", nil, track, "UICheckButtonTemplate")
+    all:SetSize(22, 22)
+    all:SetPoint("LEFT", add, "RIGHT", 16, 0)
+    local at = all:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    at:SetPoint("LEFT", all, "RIGHT", 2, 0)
+    at:SetText("show all items, not just tracked")
+    all:SetScript("OnClick", function(self) UI.ledgerAll = self:GetChecked() UI.Refresh() end)
+
+    local allBtn = CreateFrame("Button", nil, ledgerPanel, "UIPanelButtonTemplate")
+    allBtn:SetSize(90, 22)
+    allBtn:SetPoint("LEFT", 0, 0)
+    allBtn:SetText("All items")
+    allBtn:SetScript("OnClick", function() UI.historyFilter = nil UI.Refresh() end)
+    ledgerPanel.allBtn = allBtn
+end
+
+---------------------------------------------------------------------------
 -- Build main frame
 ---------------------------------------------------------------------------
 local function build()
@@ -626,7 +749,11 @@ local function build()
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetHyperlink("item:" .. self.data.id)
             GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("Click: search AH   Shift: link   Right: watchlist   Ctrl: ignore", 0.6, 0.6, 0.6)
+            if TABS[currentTab].name == "Ledger" then
+                GameTooltip:AddLine("Click: history   Right: track/untrack   Shift: link", 0.6, 0.6, 0.6)
+            else
+                GameTooltip:AddLine("Click: search AH   Shift: link   Right: watchlist   Alt: ledger   Ctrl: ignore", 0.6, 0.6, 0.6)
+            end
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", GameTooltip_Hide)
@@ -651,6 +778,7 @@ local function build()
 
     buildSettings()
     buildWatchPanel()
+    buildLedgerPanel()
     selectTab(1)
 end
 
