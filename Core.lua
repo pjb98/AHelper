@@ -193,6 +193,7 @@ local function help()
     print("  /ahh set <key> <v>  - change a setting (see /ahh settings)")
     print("  /ahh minimap        - show/hide the minimap button")
     print("  /ahh track <item>   - add item to the ledger (untrack <item> to remove)")
+    print("  /ahh import tsm     - import buy/sell history from TSM's accounting into the ledger")
     print("  /ahh ledger buy|sell <qty> <gold> <item> - add a manual ledger entry (e.g. trade chat)")
     print("  /ahh settings       - list settings")
     print("  /ahh reset realm    - wipe price history for this realm/faction")
@@ -241,6 +242,8 @@ SlashCmdList.AHELPER = function(msg)
         ns.Ledger.Track(id, cmd == "track")
         ns.Print(cmd == "track" and "tracking" or "stopped tracking", (ns.ItemInfo(id)) or id)
         if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+    elseif cmd == "import" and rest:lower() == "tsm" then
+        ns.Ledger.PromptTSMImport()
     elseif cmd == "ledger" then
         local kind, qty, gold, item = rest:match("^(%a+)%s+(%d+)%s+([%d%.]+)%s+(.+)$")
         if (kind == "buy" or kind == "sell") and ns.Ledger.Manual(kind, tonumber(qty), tonumber(gold), item) then

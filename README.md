@@ -79,6 +79,7 @@ The default namespace is `dynamic-classic1x-<region>` (Classic Era). If your rea
 
 - **Auction buys and sales** are read from the auction house invoice when you take the item or gold out of the *Auction won* / *Auction successful* mail. Opening mail with Postal, TSM or "Open all" works too. Mail you haven't looted isn't counted yet.
 - **Vendor sales** are recorded when you right-click an item to sell it at a merchant.
+- **History from before AHelper**: click **Import from TSM** on the History tab (or `/ahh import tsm`) to copy TSM Accounting's buys and sales for this realm. It shows a summary first, skips anything newer than AHelper's own records so nothing is counted twice, and running it again replaces the earlier import. TSM's sale prices are before the 5% AH cut, so the cut is taken off auction sales.
 - **Anything else** (trade chat, COD): `/ahh ledger buy 20 15.5 Runecloth` (quantity, total gold, item).
 - Every transaction is recorded for every item, so tracking an item later still shows its earlier history. Tick *show all items* to see everything.
 - **Profit** = income minus what the sold units cost you at your average buy price. Items you never bought (farmed) count as all profit.
@@ -95,6 +96,7 @@ The default namespace is `dynamic-classic1x-<region>` (Classic Era). If your rea
 /ahh minimap         show/hide the minimap button
 /ahh track <item>    add an item to the ledger (/ahh untrack <item> to remove)
 /ahh ledger buy|sell <qty> <total gold> <item>   manual ledger entry
+/ahh import tsm      import TSM Accounting history into the ledger
 /ahh settings        list settings
 /ahh set <key> <v>   change a setting (prices are in copper: 1g = 10000)
 /ahh reset realm     wipe this realm's history

@@ -297,6 +297,7 @@ function UI.Refresh()
     ledgerPanel:SetShown(tab.name == "Ledger" or tab.name == "History")
     ledgerPanel.track:SetShown(tab.name == "Ledger")
     ledgerPanel.allBtn:SetShown(tab.name == "History")
+    ledgerPanel.importBtn:SetShown(tab.name == "History")
     hourChart:SetShown(tab.topHeight ~= nil)
     watchPanel:SetShown(tab.name == "Watchlist")
     UI.farmToggle:SetShown(tab.name == "Farming")
@@ -595,6 +596,13 @@ local function buildLedgerPanel()
     allBtn:SetText("All items")
     allBtn:SetScript("OnClick", function() UI.historyFilter = nil UI.Refresh() end)
     ledgerPanel.allBtn = allBtn
+
+    local imp = CreateFrame("Button", nil, ledgerPanel, "UIPanelButtonTemplate")
+    imp:SetSize(130, 22)
+    imp:SetPoint("RIGHT", 0, 0)
+    imp:SetText("Import from TSM")
+    imp:SetScript("OnClick", function() ns.Ledger.PromptTSMImport() end)
+    ledgerPanel.importBtn = imp
 end
 
 ---------------------------------------------------------------------------

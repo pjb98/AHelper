@@ -9,7 +9,7 @@ local _, ns = ...
 local L = {}
 ns.Ledger = L
 
-local MAX_TX = 20000
+local MAX_TX = 50000
 
 local function db()
     local l = AHelperDB.ledger
@@ -266,4 +266,130 @@ function L.Manual(kind, qty, gold, item)
     L.Record({ type = kind == "buy" and "buy" or "sell", id = id, qty = qty,
                total = math.floor(gold * 10000 + 0.5), other = "manual" })
     return true
+end
+
+---------------------------------------------------------------------------
+-- Import history from TradeSkillMaster's Accounting records
+---------------------------------------------------------------------------
+-- TSM keeps them in its saved variables as CSV strings, per realm:
+--   TradeSkillMasterDB["r@<Realm>@internalData@csvSales"] / ["...@csvBuys"]
+--   fields: itemString,stackSize,quantity,price,otherPlayer,player,time,source
+--   price = copper per item, quantity = total items, time = unix seconds.
+-- TSM records the sale price before the AH cut, so the cut is taken off "Auction" sales here.
+local function parseCSV(str, fn)
+    if type(str) ~= "string" or str == "" then return end
+    local cols
+    for line in str:gmatch("[^\r\n]+") do
+        if not cols then
+            cols = {}
+            local i = 0
+            for name in line:gmatch("[^,]+") do i = i + 1; cols[name] = i end
+        else
+            local f = {}
+            for v in (line .. ","):gmatch("([^,]*),") do f[#f + 1] = v end
+            fn(f, cols)
+        end
+    end
+end
+
+-- Earliest transaction AHelper recorded itself on this realm; TSM rows from then on are already in the ledger.
+local function ownCutoff()
+    local here, cutoff = ns.RealmKey(), math.huge
+    for _, tx in ipairs(db().tx) do
+        if tx.src ~= "tsm" and tx.realm == here and tx.t < cutoff then cutoff = tx.t end
+    end
+    return cutoff
+end
+
+-- Returns list of transactions, summary table   (or nil, error message)
+function L.ScanTSM()
+    local tdb = TradeSkillMasterDB
+    if type(tdb) ~= "table" then
+        return nil, "TSM's saved data isn't available. Is TradeSkillMaster installed and enabled?"
+    end
+    local realm = GetRealmName()
+    local sales = tdb["r@" .. realm .. "@internalData@csvSales"]
+    local buys = tdb["r@" .. realm .. "@internalData@csvBuys"]
+    if not sales and not buys then
+        return nil, "TSM has no accounting records for " .. realm .. "."
+    end
+    local cutoff = ownCutoff()
+    local cut = ns.settings.ahCut or 0.05
+    local here = ns.RealmKey()
+    local list = {}
+    local sum = { buys = 0, sells = 0, spent = 0, income = 0, skipped = 0, first = nil, last = nil }
+
+    local function add(kind)
+        return function(f, c)
+            local istr = c.itemString and f[c.itemString]
+            local id = istr and tonumber(istr:match("^i:(%d+)"))
+            local qty = c.quantity and tonumber(f[c.quantity])
+            local price = c.price and tonumber(f[c.price])
+            local t = c.time and tonumber(f[c.time])
+            if not id or not qty or qty <= 0 or not price or not t then return end
+            if t >= cutoff then sum.skipped = sum.skipped + 1 return end
+            local source = c.source and f[c.source] or "Auction"
+            local gross = math.floor(price * qty + 0.5)
+            local other = c.otherPlayer and f[c.otherPlayer] or nil
+            local tx = { t = t, id = id, qty = qty, other = (other ~= "" and other) or source,
+                         char = c.player and f[c.player] or nil, src = "tsm", realm = here }
+            if kind == "buy" then
+                tx.type, tx.total = "buy", gross
+                sum.buys, sum.spent = sum.buys + 1, sum.spent + gross
+            else
+                if source == "Vendor" then
+                    tx.type, tx.total = "vsell", gross
+                else
+                    tx.type = "sell"
+                    tx.fee = source == "Auction" and math.floor(gross * cut + 0.5) or 0
+                    tx.total = gross - tx.fee
+                end
+                sum.sells, sum.income = sum.sells + 1, sum.income + tx.total
+            end
+            if not sum.first or t < sum.first then sum.first = t end
+            if not sum.last or t > sum.last then sum.last = t end
+            list[#list + 1] = tx
+        end
+    end
+    parseCSV(sales, add("sell"))
+    parseCSV(buys, add("buy"))
+    sum.realm = realm
+    return list, sum
+end
+
+-- Replace any earlier TSM import for this realm with `list`
+function L.ImportTSM(list)
+    local l = db()
+    local here = ns.RealmKey()
+    local kept = {}
+    for _, tx in ipairs(l.tx) do
+        if not (tx.src == "tsm" and tx.realm == here) then kept[#kept + 1] = tx end
+    end
+    for _, tx in ipairs(list) do kept[#kept + 1] = tx end
+    table.sort(kept, function(a, b) return a.t < b.t end)
+    while #kept > MAX_TX do table.remove(kept, 1) end
+    l.tx = kept
+    ns.Print(string.format("imported %d TSM transactions", #list))
+    if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+end
+
+-- Show what would be imported and ask for confirmation
+function L.PromptTSMImport()
+    local list, sum = L.ScanTSM()
+    if not list then ns.Print(sum) return end
+    if #list == 0 then
+        ns.Print("TSM has no records older than AHelper's own ledger for " .. sum.realm .. " - nothing to import.")
+        return
+    end
+    local text = string.format(
+        "Import TSM history for %s?\n\n%d buys (%s spent)\n%d sales (%s income after AH cut)\n%s to %s%s\n\nRunning this again replaces the earlier import.",
+        sum.realm, sum.buys, ns.Money(sum.spent, true), sum.sells, ns.Money(sum.income, true),
+        date("%Y-%m-%d", sum.first), date("%Y-%m-%d", sum.last),
+        sum.skipped > 0 and string.format("\n(%d newer records skipped: AHelper already has them)", sum.skipped) or "")
+    StaticPopupDialogs["AHELPER_TSM_IMPORT"] = {
+        text = "%s", button1 = "Import", button2 = CANCEL or "Cancel",
+        OnAccept = function() L.ImportTSM(list) end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+    StaticPopup_Show("AHELPER_TSM_IMPORT", text)
 end
