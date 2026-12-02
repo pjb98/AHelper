@@ -27,6 +27,8 @@ git push origin v0.2.0
 
 | Feature | What it does |
 |---|---|
+| **Terminal window** | Sidebar navigation (Market: Overview, Chart · Opportunities: Deals, Flips, Farming, Time of Day, Investments · Portfolio: Ledger, History · Settings), scan status and a 15-minute scan countdown in the top bar. |
+| **Chart page** | Watchlist column with price and 7-day change. Daily candlestick (or line) chart of the lowest price over 7/14/30/45 days with MA 7/25, a "usual price" line, volume bars and a hover readout (open/high/low/close, sold). Stat tiles for high, low, listed now and est. sold. **Market Depth** shows the cheapest price levels with quantities and flags big "walls". **Price Alerts**: notify below/above a price (checked every full scan; right-click the chart to set one) and the buy-popup price for the sniper. |
 | **Ledger** | Track items (*Track item* box, `/ahh track <item>`, right-click on the Ledger tab, or alt-click a row in any tab) and see per item: units bought, average buy price, total spent, units sold, average sell price, income after the AH cut, realized profit, margin and how many you have. Totals for spent / income / profit / AH fees / value of what you're holding are shown on top. Click an item to see its full **History**. |
 | **Buy popup** | Pops up when any listing you see (full scan, sniper, or normal browsing) is **cheaper than its vendor sell price**, far below market value, or under a watchlist max price. Click **Buy** to buy it out. Shows profit, seller, and queues multiple hits by profit. |
 | **Full scan** | Uses the server's GetAll scan (allowed once every 15 min) to record the whole AH: market value, lowest price, quantity, and an estimate of how many items sold. |

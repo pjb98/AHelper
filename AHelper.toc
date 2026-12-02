@@ -14,6 +14,7 @@ Data.lua
 Scanner.lua
 ScannerModern.lua
 TSM.lua
+Alerts.lua
 Analysis.lua
 Ledger.lua
 BuyPopup.lua
@@ -21,4 +22,5 @@ Sell.lua
 Tooltip.lua
 MarketPct.lua
 UI.lua
+UIChart.lua
 Minimap.lua

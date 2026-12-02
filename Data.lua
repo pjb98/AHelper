@@ -72,6 +72,10 @@ function Data.RecordScan(agg, ts)
         d.n = d.n + 1
         d.q = d.q + qty
         if minUnit < d.mn then d.mn = minUnit end
+        -- open/high/close of the lowest price, for candlestick charts (low = d.mn)
+        d.o = d.o or minUnit
+        d.c = minUnit
+        if not d.hi or minUnit > d.hi then d.hi = minUnit end
 
         -- hourly bucket (relative to the item's own reference price, so trends don't masquerade as hour effects)
         local h = rec.h[hour]
@@ -143,7 +147,39 @@ function Data.RecordScan(agg, ts)
     realm.lastScan = ts
     realm.scanDays = realm.scanDays or {}
     realm.scanDays[day] = (realm.scanDays[day] or 0) + 1
+    if ns.Alerts and ns.Alerts.Check then pcall(ns.Alerts.Check) end
     return soldTotal
+end
+
+-- Daily candles for an item over the last `days` days (oldest first).
+-- Each: { day, o, h, l, c, vol (est. sold), qty (avg listed), mkt }
+function Data.Series(itemID, days, realmKey)
+    local rec = ns.RealmDB(realmKey).items[itemID]
+    local out = {}
+    if not rec or not rec.d then return out end
+    local today = ns.DayNumber()
+    for day = today - (days or 30) + 1, today do
+        local d = rec.d[day]
+        if d and d.n and d.n > 0 then
+            local avg = d.m / d.n
+            local lo = d.mn or avg
+            out[#out + 1] = {
+                day = day, o = d.o or avg, c = d.c or avg, l = lo,
+                h = math.max(d.hi or avg, d.o or avg, d.c or avg, lo),
+                vol = d.s or 0, qty = d.q / d.n, mkt = avg,
+            }
+        end
+    end
+    return out
+end
+
+-- Price change in % of the latest close versus the close `back` days earlier (or the oldest available)
+function Data.Change(itemID, back)
+    local s = Data.Series(itemID, (back or 1) + 1)
+    if #s < 2 then return nil end
+    local first, last = s[1].c, s[#s].c
+    if not first or first <= 0 then return nil end
+    return (last / first - 1) * 100
 end
 
 ---------------------------------------------------------------------------
